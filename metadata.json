@@ -1,0 +1,6 @@
+{
+  "name": "Narin 2027",
+  "description": "Narin için özel hazırlanmış, 7 mini oyun, gizli şifre ve yılbaşı kutlaması içeren 2027 etkileşimli macera sitesi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
