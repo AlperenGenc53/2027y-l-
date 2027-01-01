@@ -1,6 +1,6 @@
 {
-  "name": "Narin 2027",
-  "description": "Narin için özel hazırlanmış, 7 mini oyun, gizli şifre ve yılbaşı kutlaması içeren 2027 etkileşimli macera sitesi.",
+  "name": "Lilyum Bahçem",
+  "description": "4 günde büyüyen, etkileşimli ve cihazlar arası senkronize 3D lilyum bahçesi. Günlük bakımları tamamlayın, saksı süslemelerini yerleştirin ve 4. günün ışıklı çiçek açma finalini izleyin.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

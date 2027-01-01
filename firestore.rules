@@ -1,0 +1,271 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOrnament(o) {
+      return o is map
+        && o.keys().hasAll(['earned', 'theta', 'y'])
+        && o.keys().hasOnly(['earned', 'placed', 'theta', 'y'])
+        && o.earned is bool
+        && (!('placed' in o) || o.placed is bool)
+        && o.theta is number && o.theta >= -6.2832 && o.theta <= 6.2832
+        && o.y is number && o.y >= 0.12 && o.y <= 0.90;
+    }
+
+    function isValidOrnamentsMap(ornaments) {
+      return ornaments is map
+        && ornaments.keys().hasAll(['o1_pearl', 'o2_crescent', 'o3_quartz', 'o4_leaf', 'o5_wing', 'o6_star'])
+        && ornaments.keys().hasOnly(['o1_pearl', 'o2_crescent', 'o3_quartz', 'o4_leaf', 'o5_wing', 'o6_star'])
+        && isValidOrnament(ornaments.o1_pearl)
+        && isValidOrnament(ornaments.o2_crescent)
+        && isValidOrnament(ornaments.o3_quartz)
+        && isValidOrnament(ornaments.o4_leaf)
+        && isValidOrnament(ornaments.o5_wing)
+        && isValidOrnament(ornaments.o6_star);
+    }
+
+    function earnedOrnamentsNeverLost(oldO, newO) {
+      return (!oldO.o1_pearl.earned || newO.o1_pearl.earned)
+        && (!oldO.o2_crescent.earned || newO.o2_crescent.earned)
+        && (!oldO.o3_quartz.earned || newO.o3_quartz.earned)
+        && (!oldO.o4_leaf.earned || newO.o4_leaf.earned)
+        && (!oldO.o5_wing.earned || newO.o5_wing.earned)
+        && (!oldO.o6_star.earned || newO.o6_star.earned);
+    }
+
+    function isValidDayTasks(tasks) {
+      return tasks is map
+        && tasks.keys().hasAll(['water', 'soil', 'leaf', 'bud'])
+        && tasks.keys().hasOnly(['water', 'soil', 'leaf', 'bud'])
+        && tasks.water is bool
+        && tasks.soil is bool
+        && tasks.leaf is bool
+        && tasks.bud is bool;
+    }
+
+    function isAllTasksDone(tasks) {
+      return tasks.water == true && tasks.soil == true && tasks.leaf == true && tasks.bud == true;
+    }
+
+    function tasksNeverReversed(oldT, newT) {
+      return (!oldT.water || newT.water)
+        && (!oldT.soil || newT.soil)
+        && (!oldT.leaf || newT.leaf)
+        && (!oldT.bud || newT.bud);
+    }
+
+    function isValidDayCompleted(dc) {
+      return dc is map
+        && dc.keys().hasAll(['1', '2', '3', '4'])
+        && dc.keys().hasOnly(['1', '2', '3', '4'])
+        && dc['1'] is bool
+        && dc['2'] is bool
+        && dc['3'] is bool
+        && dc['4'] is bool;
+    }
+
+    function completedDaysNeverReversed(oldC, newC) {
+      return (!oldC['1'] || newC['1'])
+        && (!oldC['2'] || newC['2'])
+        && (!oldC['3'] || newC['3'])
+        && (!oldC['4'] || newC['4']);
+    }
+
+    function isValidGarden(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'currentDay',
+          'dayStartedAt',
+          'lastWateredDayKey',
+          'dayTasks',
+          'dayCompleted',
+          'bloomPlayed',
+          'ornaments',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'currentDay',
+          'growthStage',
+          'dayStartedAt',
+          'dayCompletedAt',
+          'lastWateredDayKey',
+          'dayTasks',
+          'dayCompleted',
+          'bloomPlayed',
+          'ornaments',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.currentDay is int && data.currentDay >= 1 && data.currentDay <= 4
+        && (!('growthStage' in data) || (data.growthStage is int && data.growthStage == data.currentDay))
+        && data.dayStartedAt is timestamp
+        && (!('dayCompletedAt' in data) || data.dayCompletedAt == null || data.dayCompletedAt is timestamp)
+        && data.lastWateredDayKey is string && data.lastWateredDayKey.size() <= 16
+        && data.lastWateredDayKey.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$')
+        && isValidDayTasks(data.dayTasks)
+        && isValidDayCompleted(data.dayCompleted)
+        && data.bloomPlayed is bool
+        && isValidOrnamentsMap(data.ornaments)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isCurrentDayComplete(data) {
+      return (data.currentDay == 1 && data.dayCompleted['1'] == true)
+        || (data.currentDay == 2 && data.dayCompleted['2'] == true)
+        || (data.currentDay == 3 && data.dayCompleted['3'] == true)
+        || (data.currentDay == 4 && data.dayCompleted['4'] == true);
+    }
+
+    function ornamentUnlocksValid(o, dc) {
+      return (!o.o1_pearl.earned || dc['1'] == true)
+        && (!o.o2_crescent.earned || dc['2'] == true)
+        && (!o.o3_quartz.earned || dc['2'] == true)
+        && (!o.o4_leaf.earned || dc['3'] == true)
+        && (!o.o5_wing.earned || dc['3'] == true)
+        && (!o.o6_star.earned || dc['3'] == true);
+    }
+
+    match /gardens/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidGarden(incoming())
+        && incoming().currentDay == 1
+        && (!('growthStage' in incoming()) || incoming().growthStage == 1)
+        && incoming().bloomPlayed == false
+        && (!('dayCompletedAt' in incoming()) || incoming().dayCompletedAt == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().dayStartedAt == request.time
+        && incoming().dayTasks.water == false
+        && incoming().dayTasks.soil == false
+        && incoming().dayTasks.leaf == false
+        && incoming().dayTasks.bud == false
+        && incoming().dayCompleted['1'] == false
+        && incoming().dayCompleted['2'] == false
+        && incoming().dayCompleted['3'] == false
+        && incoming().dayCompleted['4'] == false
+        && incoming().ornaments.o1_pearl.earned == false
+        && incoming().ornaments.o2_crescent.earned == false
+        && incoming().ornaments.o3_quartz.earned == false
+        && incoming().ornaments.o4_leaf.earned == false
+        && incoming().ornaments.o5_wing.earned == false
+        && incoming().ornaments.o6_star.earned == false;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidGarden(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && earnedOrnamentsNeverLost(existing().ornaments, incoming().ornaments)
+        && ornamentUnlocksValid(incoming().ornaments, incoming().dayCompleted)
+        && completedDaysNeverReversed(existing().dayCompleted, incoming().dayCompleted)
+        && (!existing().bloomPlayed || incoming().bloomPlayed)
+        && (
+          // 1) Ornament placement updates (coordinates & placed flag) — earned flags unchanged
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['ornaments', 'updatedAt'])
+            && incoming().ornaments.o1_pearl.earned == existing().ornaments.o1_pearl.earned
+            && incoming().ornaments.o2_crescent.earned == existing().ornaments.o2_crescent.earned
+            && incoming().ornaments.o3_quartz.earned == existing().ornaments.o3_quartz.earned
+            && incoming().ornaments.o4_leaf.earned == existing().ornaments.o4_leaf.earned
+            && incoming().ornaments.o5_wing.earned == existing().ornaments.o5_wing.earned
+            && incoming().ornaments.o6_star.earned == existing().ornaments.o6_star.earned
+          )
+          // 2) Completing daily care tasks on the active day (cannot reverse completed tasks; dayCompletedAt set by server clock!)
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['dayTasks', 'dayCompleted', 'dayCompletedAt', 'lastWateredDayKey', 'ornaments', 'growthStage', 'updatedAt'])
+            && tasksNeverReversed(existing().dayTasks, incoming().dayTasks)
+            && (existing().currentDay == 1 || incoming().dayCompleted['1'] == existing().dayCompleted['1'])
+            && (existing().currentDay == 2 || incoming().dayCompleted['2'] == existing().dayCompleted['2'])
+            && (existing().currentDay == 3 || incoming().dayCompleted['3'] == existing().dayCompleted['3'])
+            && (existing().currentDay == 4 || incoming().dayCompleted['4'] == existing().dayCompleted['4'])
+            && (isAllTasksDone(incoming().dayTasks) || incoming().dayCompleted == existing().dayCompleted)
+            && (
+              (!isAllTasksDone(incoming().dayTasks) && incoming().dayCompletedAt == null)
+              || (
+                isAllTasksDone(incoming().dayTasks)
+                && (
+                  incoming().dayCompletedAt == request.time
+                  || (('dayCompletedAt' in existing()) && existing().dayCompletedAt != null && incoming().dayCompletedAt == existing().dayCompletedAt)
+                )
+              )
+            )
+          )
+          // 3) Advancing to the NEXT day — strictly enforces all tasks completed AND 24 REAL SERVER HOURS elapsed!
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentDay', 'growthStage', 'dayStartedAt', 'dayCompletedAt', 'dayTasks', 'dayCompleted', 'ornaments', 'bloomPlayed', 'lastWateredDayKey', 'updatedAt'])
+            && existing().currentDay < 4
+            && incoming().currentDay == existing().currentDay + 1
+            && (!('growthStage' in incoming()) || incoming().growthStage == incoming().currentDay)
+            && isCurrentDayComplete(existing())
+            && incoming().dayCompleted == existing().dayCompleted
+            && incoming().bloomPlayed == existing().bloomPlayed
+            && ('dayCompletedAt' in existing())
+            && existing().dayCompletedAt is timestamp
+            && request.time >= existing().dayCompletedAt + duration.value(24, 'h')
+            && incoming().dayStartedAt == request.time
+            && incoming().dayCompletedAt == null
+            && incoming().dayTasks.water == false
+            && incoming().dayTasks.soil == false
+            && incoming().dayTasks.leaf == false
+            && incoming().dayTasks.bud == false
+          )
+          // 4) One-shot Day 4 grand finale completion
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['bloomPlayed', 'dayCompleted', 'updatedAt'])
+            && existing().currentDay == 4
+            && isAllTasksDone(existing().dayTasks)
+            && existing().bloomPlayed == false
+            && incoming().bloomPlayed == true
+            && incoming().dayCompleted['4'] == true
+            && incoming().dayCompleted['1'] == existing().dayCompleted['1']
+            && incoming().dayCompleted['2'] == existing().dayCompleted['2']
+            && incoming().dayCompleted['3'] == existing().dayCompleted['3']
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId);
+    }
+  }
+}
